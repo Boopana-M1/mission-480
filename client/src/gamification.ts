@@ -83,67 +83,67 @@ export const detectWeakChapters = (
   return weak.sort((a, b) => a.score - b.score)
 }
 
-export const buildDailyMissions = (
-  data: StateData,
-  doneSet: Set<string>,
-  weakChapters: WeakChapter[],
-  today: string,
-): MissionItem[] => {
-  const dayNum = Number(today.replaceAll('-', '')) || 1
-  const pickChapter = (subject: string) => {
-    const list = data.syllabus[subject] || []
-    if (!list.length) return 'Core Chapter'
-    const pending = list.filter(c => data.tasks.some(t => !doneSet.has(`${subject}|${c}|${t}`)))
-    const pool = pending.length ? pending : list
-    return pool[dayNum % pool.length]
-  }
+export const normalizeTopicKey = (subject: string, topic: string) =>
+  `${subject}::${topic.trim().toLowerCase().replace(/\s+/g, ' ')}`
 
-  const langSubject = dayNum % 2 === 0 ? 'English' : 'Tamil'
-  const revSubject = ['Maths', 'Science', 'Social Science', 'Tamil', 'English'][dayNum % 5]
+export const lookupTopicHistory = (
+  topicHistory: Record<string, { subject: string; topic: string; dates: string[]; count: number }> | undefined,
+  subject: string,
+  topic: string,
+) => {
+  if (!topicHistory || !topic.trim()) return null
+  return topicHistory[normalizeTopicKey(subject, topic)] || null
+}
 
+export const buildDailyMissions = (weakChapters: WeakChapter[]): MissionItem[] => {
   const base: MissionItem[] = [
     {
-      id: 'daily-maths',
+      id: 'maths-2sums',
       subject: 'Maths',
-      title: `Practice: ${pickChapter('Maths')}`,
-      detail: 'Solve textbook examples & 10 independent problems',
-      minutes: 30,
+      title: 'Maths: 2 Sums Practice',
+      detail: 'Practise 2 sums & record the topic (tracks repeats)',
+      minutes: 25,
       xp: 30,
+      requiresTopic: true,
+      supportsTopic: true,
     },
     {
-      id: 'daily-science',
+      id: 'social-1para',
+      subject: 'Social Science',
+      title: 'Social: Read & Write 1 Paragraph / Q',
+      detail: 'Read 1 paragraph or question and write it neatly',
+      minutes: 25,
+      xp: 30,
+      supportsTopic: true,
+    },
+    {
+      id: 'science-1para',
       subject: 'Science',
-      title: `Master: ${pickChapter('Science')}`,
-      detail: 'Read concepts, diagrams & key definitions',
-      minutes: 40,
-      xp: 40,
+      title: 'Science: Read & Write 1 Paragraph / Q',
+      detail: 'Read 1 lesson question/diagram and write it out',
+      minutes: 25,
+      xp: 30,
+      supportsTopic: true,
     },
     {
-      id: 'daily-lang',
-      subject: langSubject,
-      title: `${langSubject} Focus: ${pickChapter(langSubject)}`,
-      detail: 'Grammar, Q&A & presentation practice (15 questions)',
-      minutes: 20,
-      xp: 20,
-    },
-    {
-      id: 'daily-revision',
-      subject: revSubject,
-      title: `Spaced Revision: ${pickChapter(revSubject)}`,
-      detail: 'Quick 20-min active recall & mistake review',
-      minutes: 20,
-      xp: 20,
+      id: 'school-hw',
+      subject: 'School',
+      title: 'Did All School Homework',
+      detail: 'Finished all school classwork & homework for today',
+      minutes: 30,
+      xp: 25,
+      supportsTopic: true,
     },
   ]
 
-  // Weakness Detector automatically injects up to 2 extra recovery missions
+  // Weakness Detector automatically adds up to 2 optional recovery boosts
   for (const w of weakChapters.slice(0, 2)) {
     base.push({
       id: `weak-${w.subject}-${w.chapter}`,
       subject: w.subject,
       title: `Weakness Boost: ${w.chapter}`,
-      detail: `${w.reason} — extra timed practice + mistake check`,
-      minutes: 25,
+      detail: `${w.reason} — extra practice + mistake check`,
+      minutes: 20,
       xp: 35,
       isWeaknessBoost: true,
     })
@@ -242,9 +242,16 @@ export const computeAllStats = (data: StateData) => {
   const today = getTodayKey()
   const streak = computeStreak(data.daily.completedDates, today)
   const weakChapters = detectWeakChapters(data.chapterTests, data.syllabus)
-  const dailyMissions = buildDailyMissions(data, doneSet, weakChapters, today)
+  const dailyMissions = buildDailyMissions(weakChapters)
+  const coreMissions = dailyMissions.filter(m => !m.isWeaknessBoost)
   const todayDoneIds = new Set(data.daily.missionsByDate[today] || [])
-  const completedTodayCount = dailyMissions.filter(m => todayDoneIds.has(m.id)).length
+  const completedTodayCount = coreMissions.filter(m => todayDoneIds.has(m.id)).length
+  const totalCoreCount = coreMissions.length
+  const todayEntries = data.daily.missionEntriesByDate?.[today] || {}
+  const topicRecords = Object.values(data.daily.topicHistory || {}).sort((a, b) => b.count - a.count)
+  const repeatedTopics = topicRecords.filter(r => r.count >= 2)
+  const dayMode = data.daily.dayMode === 'exam' ? 'exam' : 'normal'
+  const examPrep = data.daily.examPrep || { examTitle: 'Exam Revision', lessons: [] }
 
   // Total XP = syllabus tasks (20 XP) + spaced intervals (10 XP) + daily missions completed across dates (25 XP avg) + exam logs (40 XP)
   let taskDoneCount = 0
@@ -334,11 +341,11 @@ export const computeAllStats = (data: StateData) => {
       unlocked: data.daily.completedDates.length >= 1,
       progressPct: data.daily.completedDates.length >= 1
         ? 100
-        : Math.round((100 * completedTodayCount) / Math.max(1, dailyMissions.length)),
+        : Math.round((100 * completedTodayCount) / Math.max(1, totalCoreCount)),
       progressText:
         data.daily.completedDates.length >= 1
           ? `${data.daily.completedDates.length} day(s) cleared`
-          : `${completedTodayCount} / ${dailyMissions.length} today`,
+          : `${completedTodayCount} / ${totalCoreCount} today`,
     },
     {
       id: 'streak-7',
@@ -433,8 +440,15 @@ export const computeAllStats = (data: StateData) => {
     streak,
     weakChapters,
     dailyMissions,
+    coreMissions,
     todayDoneIds,
     completedTodayCount,
+    totalCoreCount,
+    todayEntries,
+    topicRecords,
+    repeatedTopics,
+    dayMode,
+    examPrep,
     bySubject,
     taskDoneCount,
     totalTasks,

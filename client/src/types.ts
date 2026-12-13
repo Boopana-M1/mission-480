@@ -2,6 +2,8 @@ export type Role = 'student' | 'guardian'
 
 export type SectionId = 'profile' | 'missions' | 'exams' | 'syllabus' | 'trophies' | 'monitor'
 
+export type DayMode = 'normal' | 'exam'
+
 export type ChapterTestDoc = {
   _id?: string
   subject: string
@@ -18,9 +20,44 @@ export type ExamEntry = {
   marks: Record<string, number>
 }
 
+export type MissionEntry = {
+  subject?: string
+  topic?: string
+  note?: string
+}
+
+export type TopicHistoryRecord = {
+  subject: string
+  topic: string
+  dates: string[]
+  count: number
+}
+
+export type ExamPrepQuestion = {
+  id: string
+  label: string
+  done: boolean
+}
+
+export type ExamPrepLesson = {
+  id: string
+  subject: string
+  lesson: string
+  questions: ExamPrepQuestion[]
+}
+
+export type ExamPrepState = {
+  examTitle: string
+  lessons: ExamPrepLesson[]
+}
+
 export type DailyData = {
   completedDates: string[]
   missionsByDate: Record<string, string[]>
+  missionEntriesByDate?: Record<string, Record<string, MissionEntry>>
+  topicHistory?: Record<string, TopicHistoryRecord>
+  dayMode?: DayMode
+  examPrep?: ExamPrepState
   guardianNote: string
 }
 
@@ -43,6 +80,8 @@ export type MissionItem = {
   detail: string
   minutes: number
   xp: number
+  requiresTopic?: boolean
+  supportsTopic?: boolean
   isWeaknessBoost?: boolean
 }
 

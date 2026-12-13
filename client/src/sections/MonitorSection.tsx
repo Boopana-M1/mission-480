@@ -57,9 +57,11 @@ export function MonitorSection({
       {/* Executive KPI Strip */}
       <section className="kpi-grid">
         <article className="kpi-card">
-          <span>Today’s Missions</span>
+          <span>{stats.dayMode === 'exam' ? 'Mode: Exam Day' : 'Today’s Targets'}</span>
           <strong>
-            {stats.completedTodayCount} / {stats.dailyMissions.length}
+            {stats.dayMode === 'exam'
+              ? `${stats.examPrep.lessons.reduce((a, l) => a + l.questions.filter(q => q.done).length, 0)} / ${stats.examPrep.lessons.reduce((a, l) => a + l.questions.length, 0)}`
+              : `${stats.completedTodayCount} / ${stats.totalCoreCount}`}
           </strong>
           <small>
             <FlameIcon size={12} /> {stats.streak}-day streak
@@ -83,6 +85,80 @@ export function MonitorSection({
           <strong className="mint-text">{stats.overallPct.toFixed(1)}%</strong>
           <small>{stats.chaptersMastered} chapters mastered</small>
         </article>
+      </section>
+
+      {/* Today's Activity & Topic Repeat Anti-Cheat Log */}
+      <section className="chart-card">
+        <div className="chart-head">
+          <div>
+            <h3>Today’s Work & Topic Repeat Log</h3>
+            <p>Shows exact topics practised today and flags repeated Maths/subject topics</p>
+          </div>
+          <span className="target-legend">
+            {stats.dayMode === 'exam' ? 'Exam Day Mode' : 'Normal Day Mode'}
+          </span>
+        </div>
+
+        <div className="today-report-grid">
+          {stats.coreMissions.map(m => {
+            const done = stats.todayDoneIds.has(m.id)
+            const entry = stats.todayEntries[m.id]
+            return (
+              <div key={m.id} className={`report-pill-card ${done ? 'done' : ''}`}>
+                <strong>{m.title}</strong>
+                <span>{done ? 'Completed ✓' : 'Pending'}</span>
+                {entry?.topic && <small>Topic: {entry.topic}</small>}
+              </div>
+            )
+          })}
+        </div>
+
+        {stats.topicRecords.length > 0 && (
+          <div className="repeat-log-list">
+            <p className="nav-caption">Topic Practice History (Anti-Cheat)</p>
+            {stats.topicRecords.slice(0, 12).map(rec => (
+              <div key={`${rec.subject}-${rec.topic}`} className={`weak-row ${rec.count >= 2 ? 'repeat-row' : ''}`}>
+                <div>
+                  <strong>
+                    {rec.subject}: {rec.topic}
+                  </strong>
+                  <p className={rec.count >= 2 ? 'repeat-warn-text' : 'muted-copy'}>
+                    {rec.count >= 2
+                      ? `⚠️ Practised ${rec.count} times (${rec.dates.join(', ')})`
+                      : `Practised 1 time (${rec.dates[0]})`}
+                  </p>
+                </div>
+                <span className={`chapter-count ${rec.count >= 2 ? 'repeat-count' : 'full'}`}>
+                  ×{rec.count}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {stats.examPrep.lessons.length > 0 && (
+          <div className="repeat-log-list">
+            <p className="nav-caption">Exam Day Checklist ({stats.examPrep.examTitle})</p>
+            {stats.examPrep.lessons.map(l => {
+              const d = l.questions.filter(q => q.done).length
+              return (
+                <div key={l.id} className="weak-row">
+                  <div>
+                    <strong>
+                      {l.subject}: {l.lesson}
+                    </strong>
+                    <p className="muted-copy">
+                      {d} of {l.questions.length} questions completed
+                    </p>
+                  </div>
+                  <span className={`chapter-count ${d === l.questions.length && l.questions.length > 0 ? 'full' : 'some'}`}>
+                    {d}/{l.questions.length}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        )}
       </section>
 
       {/* Weakness Detector Spotlight */}
