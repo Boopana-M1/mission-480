@@ -28,6 +28,53 @@ export function TrophyIcon({ size = 20, ...props }: IconProps) {
   )
 }
 
+export function TrophyCupArt({ size = 88 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 120 120" fill="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="cupGold" x1="20" y1="12" x2="100" y2="108" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFF0B3" />
+          <stop offset="45%" stopColor="#F5C85B" />
+          <stop offset="100%" stopColor="#C88719" />
+        </linearGradient>
+        <linearGradient id="cupShine" x1="35" y1="18" x2="65" y2="75" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.65" />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <circle cx="60" cy="54" r="46" fill="#F5C85B" fillOpacity="0.14" />
+      <path
+        d="M34 26H22c-4.4 0-8 3.6-8 8v7c0 12.2 9.8 22 22 22h2"
+        stroke="url(#cupGold)"
+        strokeWidth="6.5"
+        strokeLinecap="round"
+      />
+      <path
+        d="M86 26h12c4.4 0 8 3.6 8 8v7c0 12.2-9.8 22-22 22h-2"
+        stroke="url(#cupGold)"
+        strokeWidth="6.5"
+        strokeLinecap="round"
+      />
+      <path d="M34 18h52v27c0 15.5-11.6 28-26 29.8C45.6 73 34 60.5 34 45V18z" fill="url(#cupGold)" />
+      <path d="M40 22h16v24c0 11 4 20 8 24-12-2.5-24-13-24-26V22z" fill="url(#cupShine)" />
+      <rect x="52" y="72" width="16" height="17" rx="3" fill="url(#cupGold)" />
+      <rect x="37" y="88" width="46" height="10" rx="5" fill="url(#cupGold)" />
+      <rect x="31" y="96" width="58" height="10" rx="5" fill="#10382E" stroke="#F5C85B" strokeWidth="2.2" />
+      <text
+        x="60"
+        y="50"
+        textAnchor="middle"
+        fill="#071B17"
+        fontFamily="Outfit, sans-serif"
+        fontWeight="800"
+        fontSize="16"
+      >
+        480+
+      </text>
+    </svg>
+  )
+}
+
 export function CheckIcon({ size = 16, ...props }: IconProps) {
   return (
     <svg {...base(size, { strokeWidth: 2.75, ...props })}>
@@ -103,10 +150,100 @@ export function RefreshIcon({ size = 18, ...props }: IconProps) {
   )
 }
 
-export function ShieldIcon({ size = 16, ...props }: IconProps) {
+export function ShieldIcon({ size = 18, ...props }: IconProps) {
   return (
     <svg {...base(size, props)}>
       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
+    </svg>
+  )
+}
+
+export function UserIcon({ size = 20, ...props }: IconProps) {
+  return (
+    <svg {...base(size, props)}>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 20c1.8-3.6 5-5 8-5s6.2 1.4 8 5" />
+    </svg>
+  )
+}
+
+export function TargetIcon({ size = 20, ...props }: IconProps) {
+  return (
+    <svg {...base(size, props)}>
+      <circle cx="12" cy="12" r="9" />
+      <circle cx="12" cy="12" r="5" />
+      <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+    </svg>
+  )
+}
+
+export function FlameIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...base(size, props)}>
+      <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
+    </svg>
+  )
+}
+
+export function ZapIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...base(size, props)}>
+      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+    </svg>
+  )
+}
+
+export function ChartIcon({ size = 20, ...props }: IconProps) {
+  return (
+    <svg {...base(size, props)}>
+      <path d="M3 3v18h18" />
+      <path d="m7 14 4-4 4 3 5-6" />
+    </svg>
+  )
+}
+
+export function CompassIcon({ size = 20, ...props }: IconProps) {
+  return (
+    <svg {...base(size, props)}>
+      <circle cx="12" cy="12" r="10" />
+      <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76" />
+    </svg>
+  )
+}
+
+export function AwardIcon({ size = 20, ...props }: IconProps) {
+  return (
+    <svg {...base(size, props)}>
+      <circle cx="12" cy="8" r="6" />
+      <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" />
+    </svg>
+  )
+}
+
+export function PlusIcon({ size = 18, ...props }: IconProps) {
+  return (
+    <svg {...base(size, props)}>
+      <path d="M12 5v14" />
+      <path d="M5 12h14" />
+    </svg>
+  )
+}
+
+export function TrashIcon({ size = 16, ...props }: IconProps) {
+  return (
+    <svg {...base(size, props)}>
+      <path d="M3 6h18" />
+      <path d="M8 6V4h8v2" />
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+    </svg>
+  )
+}
+
+export function SendIcon({ size = 16, ...props }: IconProps) {
+  return (
+    <svg {...base(size, props)}>
+      <path d="m22 2-7 20-4-9-9-4Z" />
+      <path d="M22 2 11 13" />
     </svg>
   )
 }
