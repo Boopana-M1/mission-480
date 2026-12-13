@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: mission-480
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - { key: MONGODB_URI, sync: false }
+      - { key: STUDENT_PASSWORD, sync: false }
+      - { key: GUARDIAN_PASSWORD, sync: false }
