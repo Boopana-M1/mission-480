@@ -10,15 +10,8 @@ if (!MONGODB_URI || !STUDENT_PASSWORD || !GUARDIAN_PASSWORD) {
 }
 
 const file = name => new URL(name, import.meta.url)
-const tasks = [
-  'Understand concept',
-  'Textbook practice',
-  'Independent practice',
-  'Chapter test',
-  'Mistake correction',
-  'Spaced revision',
-]
-const revisionIntervals = ['1d', '3d', '7d', '14d']
+const tasks = ['Completed']
+const revisionIntervals = []
 const syllabus = Object.fromEntries(
   readFileSync(file('./syllabus.txt'), 'utf8')
     .trim()
@@ -171,18 +164,14 @@ app.get('/api/state', async (req, res, next) => {
 
 app.put('/api/tick', async (req, res, next) => {
   if (req.role !== 'student') return res.sendStatus(403)
-  const { subject, chapter, task, interval, done } = req.body || {}
+  const { subject, chapter, task = 'Completed', done } = req.body || {}
   if (!Object.hasOwn(syllabus, subject) || !syllabus[subject].includes(chapter) || typeof done !== 'boolean') {
     return res.sendStatus(400)
   }
-  let id = ''
-  if (typeof task === 'string' && tasks.includes(task)) {
-    id = `${subject}|${chapter}|${task}`
-  } else if (typeof interval === 'string' && revisionIntervals.includes(interval)) {
-    id = `rev|${subject}|${chapter}|${interval}`
-  } else {
+  if (typeof task !== 'string' || !tasks.includes(task)) {
     return res.sendStatus(400)
   }
+  const id = `${subject}|${chapter}|${task}`
   try {
     await Progress.updateOne({ _id: id }, { done }, { upsert: true })
     res.sendStatus(204)
