@@ -19,7 +19,6 @@ import {
 } from './icons'
 import { ExamsSection } from './sections/ExamsSection'
 import { MissionsSection } from './sections/MissionsSection'
-import { MonitorSection } from './sections/MonitorSection'
 import { ProfileSection } from './sections/ProfileSection'
 import { SyllabusSection } from './sections/SyllabusSection'
 import { TrophySection } from './sections/TrophySection'
@@ -56,9 +55,8 @@ const NAV_ITEMS: { id: SectionId; label: string; short: string; desc: string }[]
   { id: 'profile', label: 'Champion Profile', short: 'Profile', desc: 'Rank, target 480+ & status' },
   { id: 'missions', label: 'Daily Missions', short: 'Missions', desc: 'Today’s focus & streak' },
   { id: 'exams', label: 'My Exam Results', short: 'Exams', desc: 'Marks, graph & forecast' },
-  { id: 'syllabus', label: 'Syllabus Adventure', short: 'Syllabus', desc: '5 subjects · 6-stage prep' },
+  { id: 'syllabus', label: 'Syllabus', short: 'Syllabus', desc: '5 subjects · 1-tap chapters' },
   { id: 'trophies', label: 'Trophy Room', short: 'Trophies', desc: 'Daily streak & exam progress' },
-  { id: 'monitor', label: "Brother's Progress", short: 'Monitor', desc: 'Guardian report & alerts' },
 ]
 
 function NavIcon({ id, size = 19 }: { id: SectionId; size?: number }) {
@@ -73,8 +71,6 @@ function NavIcon({ id, size = 19 }: { id: SectionId; size?: number }) {
       return <CompassIcon size={size} />
     case 'trophies':
       return <TrophyIcon size={size} />
-    case 'monitor':
-      return <ShieldIcon size={size} />
   }
 }
 
@@ -142,7 +138,7 @@ function App() {
           }
           if (!initializedRole.current) {
             initializedRole.current = true
-            setSection(merged.role === 'guardian' ? 'monitor' : 'missions')
+            setSection(merged.role === 'guardian' ? 'profile' : 'missions')
           }
           return merged
         })
@@ -323,14 +319,6 @@ function App() {
     await load(auth, { poll: true })
   }
 
-  const handleSaveChapterTest = async (sub: string, chapter: string, score: number) => {
-    if (!data || data.role !== 'student') return
-    setErr('')
-    await apiCall('chapter-test', auth, 'PUT', { subject: sub, chapter, score })
-    celebrate(score === 100 ? 'CENTUM! 100/100!' : 'Chapter Test Logged!', '+15 XP', score === 100 ? 'Centum Hero' : undefined)
-    await load(auth, { poll: true })
-  }
-
   const handleSaveExam = async (payload: { name: string; date: string; marks: Record<string, number> }) => {
     await apiCall('exams', auth, 'POST', payload)
     const values = Object.values(payload.marks)
@@ -341,11 +329,6 @@ function App() {
 
   const handleDeleteExam = async (id: string) => {
     await apiCall(`exams/${id}`, auth, 'DELETE')
-    await load(auth, { poll: true })
-  }
-
-  const handleSaveNote = async (note: string) => {
-    await apiCall('note', auth, 'PUT', { note })
     await load(auth, { poll: true })
   }
 
@@ -622,10 +605,10 @@ function App() {
 
       {/* Main Content with Cinematic Blur-Slide Page Transitions */}
       <main className="main-content">
-        {!isStudent && section !== 'monitor' && (
+        {!isStudent && (
           <div className="guardian-banner">
             <ShieldIcon size={16} />
-            <span>Guardian mode is read-only. Switch to Monitor to send encouragement notes.</span>
+            <span>Guardian mode is read-only — viewing live progress.</span>
           </div>
         )}
 
@@ -676,35 +659,19 @@ function App() {
                 stats={stats}
                 subject={subject}
                 onSelectSubject={setSubject}
-                onToggleTask={(sub, ch, t, d) =>
+                onToggleChapter={(sub, ch, d) => {
+                  const t = data.tasks[0] || 'Completed'
                   toggleSyllabusKey(`${sub}|${ch}|${t}`, { subject: sub, chapter: ch, task: t, done: d }, '+20 XP')
-                }
-                onToggleRevision={(sub, ch, iv, d) =>
-                  toggleSyllabusKey(`rev|${sub}|${ch}|${iv}`, { subject: sub, chapter: ch, interval: iv, done: d }, '+10 XP')
-                }
-                onSaveChapterTest={handleSaveChapterTest}
+                }}
               />
             )}
 
             {section === 'trophies' && <TrophySection data={data} stats={stats} onNavigate={navigate} />}
-
-            {section === 'monitor' && (
-              <MonitorSection
-                data={data}
-                stats={stats}
-                onSaveNote={handleSaveNote}
-                onInspectSubject={s => {
-                  setSubject(s)
-                  navigate('syllabus')
-                }}
-                onNavigate={navigate}
-              />
-            )}
           </motion.div>
         </AnimatePresence>
       </main>
 
-      {/* Mobile 6-Tab Spring Dock */}
+      {/* Mobile 5-Tab Spring Dock */}
       <nav className="bottom-nav" aria-label="App sections">
         {NAV_ITEMS.map(item => {
           const active = section === item.id

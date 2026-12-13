@@ -1,6 +1,6 @@
 export type Role = 'student' | 'guardian'
 
-export type SectionId = 'profile' | 'missions' | 'exams' | 'syllabus' | 'trophies' | 'monitor'
+export type SectionId = 'profile' | 'missions' | 'exams' | 'syllabus' | 'trophies'
 
 export type DayMode = 'normal' | 'exam'
 
