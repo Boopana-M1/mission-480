@@ -1,6 +1,8 @@
+import { AnimatePresence, motion } from 'framer-motion'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { CelebrationOverlay } from './components/Celebration'
+import { SPRING_SNAPPY, ShimmerButton } from './components/MotionPrimitives'
 import { LEVELS, computeAllStats } from './gamification'
 import {
   ChartIcon,
@@ -22,7 +24,7 @@ import { ProfileSection } from './sections/ProfileSection'
 import { SyllabusSection } from './sections/SyllabusSection'
 import { TrophySection } from './sections/TrophySection'
 import './style.css'
-import type { CelebrationEvent, MissionItem, SectionId, StateData } from './types'
+import type { CelebrationEvent, DayMode, MissionItem, SectionId, StateData } from './types'
 
 const AUTH_STORAGE_KEY = 'mission480_auth'
 
@@ -46,7 +48,7 @@ const writeStoredAuth = (value: string) => {
     if (value) localStorage.setItem(AUTH_STORAGE_KEY, value)
     else localStorage.removeItem(AUTH_STORAGE_KEY)
   } catch {
-    // Ignore storage errors in restricted browsing modes
+    // Ignore storage errors
   }
 }
 
@@ -55,7 +57,7 @@ const NAV_ITEMS: { id: SectionId; label: string; short: string; desc: string }[]
   { id: 'missions', label: 'Daily Missions', short: 'Missions', desc: 'Today’s focus & streak' },
   { id: 'exams', label: 'My Exam Results', short: 'Exams', desc: 'Marks, graph & forecast' },
   { id: 'syllabus', label: 'Syllabus Adventure', short: 'Syllabus', desc: '5 subjects · 6-stage prep' },
-  { id: 'trophies', label: 'Trophy Room', short: 'Trophies', desc: 'Centums, badges & ranks' },
+  { id: 'trophies', label: 'Trophy Room', short: 'Trophies', desc: 'Daily streak & exam progress' },
   { id: 'monitor', label: "Brother's Progress", short: 'Monitor', desc: 'Guardian report & alerts' },
 ]
 
@@ -227,7 +229,12 @@ function App() {
     }
   }
 
-  const handleToggleMission = async (mission: MissionItem, nextDone: boolean, allCompleted: boolean) => {
+  const handleToggleMission = async (
+    mission: MissionItem,
+    nextDone: boolean,
+    allCompleted: boolean,
+    meta?: { topic?: string; note?: string },
+  ) => {
     if (!data || !stats || data.role !== 'student') return
     const date = stats.today
     setErr('')
@@ -264,6 +271,9 @@ function App() {
         missionId: mission.id,
         done: nextDone,
         allCompleted,
+        subject: mission.subject,
+        topic: meta?.topic || '',
+        note: meta?.note || '',
       })
       ok = true
     } catch (e) {
@@ -273,6 +283,44 @@ function App() {
       inFlight.current = Math.max(0, inFlight.current - 1)
       if (ok && inFlight.current === 0) load(auth, { poll: true })
     }
+  }
+
+  const handleSetDayMode = async (mode: DayMode) => {
+    if (!data || data.role !== 'student') return
+    setData(prev => (prev ? { ...prev, daily: { ...prev.daily, dayMode: mode } } : prev))
+    await apiCall('day-mode', auth, 'PUT', { mode })
+    await load(auth, { poll: true })
+  }
+
+  const handleAddExamLesson = async (payload: { subject: string; lesson: string; questions: string[] }) => {
+    await apiCall('exam-prep/lesson', auth, 'POST', payload)
+    await load(auth, { poll: true })
+  }
+
+  const handleAddExamQuestion = async (lessonId: string, label: string) => {
+    await apiCall('exam-prep/question', auth, 'POST', { lessonId, label })
+    await load(auth, { poll: true })
+  }
+
+  const handleToggleExamQuestion = async (lessonId: string, questionId: string, done: boolean) => {
+    await apiCall('exam-prep/toggle', auth, 'PUT', { lessonId, questionId, done })
+    if (done) celebrate('Question Revised!', '+10 XP')
+    await load(auth, { poll: true })
+  }
+
+  const handleDeleteExamLesson = async (lessonId: string) => {
+    await apiCall(`exam-prep/lesson/${lessonId}`, auth, 'DELETE')
+    await load(auth, { poll: true })
+  }
+
+  const handleDeleteExamQuestion = async (lessonId: string, questionId: string) => {
+    await apiCall(`exam-prep/question/${lessonId}/${questionId}`, auth, 'DELETE')
+    await load(auth, { poll: true })
+  }
+
+  const handleUpdateExamTitle = async (examTitle: string) => {
+    await apiCall('exam-prep/title', auth, 'PUT', { examTitle })
+    await load(auth, { poll: true })
   }
 
   const handleSaveChapterTest = async (sub: string, chapter: string, score: number) => {
@@ -304,9 +352,14 @@ function App() {
   if (loading && !data) {
     return (
       <div className="splash-screen">
-        <div className="splash-badge">
+        <div className="perspective-grid" aria-hidden="true" />
+        <motion.div
+          animate={{ scale: [1, 1.08, 1], rotate: [0, 3, -3, 0] }}
+          transition={{ duration: 1.8, repeat: Infinity }}
+          className="splash-badge"
+        >
           <TrophyIcon size={36} />
-        </div>
+        </motion.div>
         <p className="splash-title">Mission 480+</p>
         <p className="splash-sub">Preparing the Champion Arena...</p>
       </div>
@@ -316,7 +369,12 @@ function App() {
   if (auth && !data) {
     return (
       <div className="login-shell">
-        <div className="login-card">
+        <div className="perspective-grid" aria-hidden="true" />
+        <motion.div
+          initial={{ opacity: 0, y: 20, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          className="login-card"
+        >
           <div className="login-emblem">
             <TrophyIcon size={32} />
           </div>
@@ -329,21 +387,19 @@ function App() {
               {err}
             </p>
           )}
-          <button
-            type="button"
-            className="btn-primary"
+          <ShimmerButton
             onClick={() => {
               setLoading(true)
               load(auth)
             }}
           >
             Try again
-          </button>
+          </ShimmerButton>
           <button type="button" className="ghost-btn" onClick={logout}>
             <LogOutIcon size={16} />
             <span>Switch account</span>
           </button>
-        </div>
+        </motion.div>
       </div>
     )
   }
@@ -351,7 +407,15 @@ function App() {
   if (!data || !stats) {
     return (
       <div className="login-shell">
-        <form
+        <div className="perspective-grid" aria-hidden="true" />
+        <div className="ambient-orbs" aria-hidden="true">
+          <span className="orb orb-1" />
+          <span className="orb orb-2" />
+        </div>
+        <motion.form
+          initial={{ opacity: 0, y: 24, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={SPRING_SNAPPY}
           className="login-card"
           onSubmit={e => {
             e.preventDefault()
@@ -362,9 +426,13 @@ function App() {
             load('Basic ' + toBase64Utf8(u + ':' + p))
           }}
         >
-          <div className="login-emblem">
+          <motion.div
+            animate={{ y: [0, -4, 0] }}
+            transition={{ duration: 3, repeat: Infinity, ease: 'easeInOut' }}
+            className="login-emblem"
+          >
             <TrophyIcon size={32} />
-          </div>
+          </motion.div>
           <div className="login-head">
             <h1>Mission 480+</h1>
             <p>SSLC 2027 · Road to Centum & Victory</p>
@@ -407,10 +475,10 @@ function App() {
               {err}
             </p>
           )}
-          <button type="submit" className="btn-primary" disabled={loading}>
+          <ShimmerButton type="submit" disabled={loading}>
             {loading ? 'Entering Arena...' : 'Enter the Arena'}
-          </button>
-        </form>
+          </ShimmerButton>
+        </motion.form>
       </div>
     )
   }
@@ -419,9 +487,11 @@ function App() {
 
   return (
     <div className="app-shell">
+      <div className="perspective-grid" aria-hidden="true" />
       <div className="ambient-orbs" aria-hidden="true">
         <span className="orb orb-1" />
         <span className="orb orb-2" />
+        <span className="orb orb-3" />
       </div>
 
       <CelebrationOverlay event={celebration} />
@@ -456,7 +526,7 @@ function App() {
         </div>
       </header>
 
-      {/* Desktop Left Sidebar */}
+      {/* Desktop Left Sidebar with Motion layoutId */}
       <aside className="sidebar" aria-label="Primary navigation">
         <div className="profile-card">
           <div className="profile-top">
@@ -489,7 +559,11 @@ function App() {
               <span className="xp-value">{stats.xp} XP</span>
             </div>
             <div className="meter-track">
-              <div className="meter-fill gold" style={{ width: `${stats.levelProgress}%` }} />
+              <motion.div
+                className="meter-fill gold"
+                animate={{ width: `${stats.levelProgress}%` }}
+                transition={{ duration: 0.6 }}
+              />
             </div>
           </div>
 
@@ -517,6 +591,14 @@ function App() {
                 aria-pressed={active}
                 onClick={() => navigate(item.id)}
               >
+                {active && (
+                  <motion.span
+                    layoutId="desktopNavGlow"
+                    transition={SPRING_SNAPPY}
+                    className="side-tab-glow"
+                    aria-hidden="true"
+                  />
+                )}
                 <span className="tab-icon">
                   <NavIcon id={item.id} size={18} />
                 </span>
@@ -526,11 +608,11 @@ function App() {
                 </span>
                 {item.id === 'missions' && (
                   <span className="tab-pct">
-                    {stats.completedTodayCount}/{stats.dailyMissions.length}
+                    {stats.completedTodayCount}/{stats.totalCoreCount}
                   </span>
                 )}
                 {item.id === 'trophies' && (
-                  <span className="tab-pct complete">{stats.unlockedCount}</span>
+                  <span className="tab-pct complete">{stats.streak}d</span>
                 )}
               </button>
             )
@@ -538,7 +620,7 @@ function App() {
         </nav>
       </aside>
 
-      {/* Main Content */}
+      {/* Main Content with Cinematic Blur-Slide Page Transitions */}
       <main className="main-content">
         {!isStudent && section !== 'monitor' && (
           <div className="guardian-banner">
@@ -553,61 +635,76 @@ function App() {
           </p>
         )}
 
-        <div key={section} className="section-enter">
-          {section === 'profile' && <ProfileSection data={data} stats={stats} onNavigate={navigate} />}
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={section}
+            initial={{ opacity: 0, y: 14, filter: 'blur(5px)' }}
+            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+            exit={{ opacity: 0, y: -10, filter: 'blur(4px)' }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {section === 'profile' && <ProfileSection data={data} stats={stats} onNavigate={navigate} />}
 
-          {section === 'missions' && (
-            <MissionsSection
-              data={data}
-              stats={stats}
-              onToggleMission={handleToggleMission}
-              onNavigate={navigate}
-            />
-          )}
+            {section === 'missions' && (
+              <MissionsSection
+                data={data}
+                stats={stats}
+                onToggleMission={handleToggleMission}
+                onSetDayMode={handleSetDayMode}
+                onAddExamLesson={handleAddExamLesson}
+                onAddExamQuestion={handleAddExamQuestion}
+                onToggleExamQuestion={handleToggleExamQuestion}
+                onDeleteExamLesson={handleDeleteExamLesson}
+                onDeleteExamQuestion={handleDeleteExamQuestion}
+                onUpdateExamTitle={handleUpdateExamTitle}
+                onNavigate={navigate}
+              />
+            )}
 
-          {section === 'exams' && (
-            <ExamsSection
-              data={data}
-              stats={stats}
-              onSaveExam={handleSaveExam}
-              onDeleteExam={handleDeleteExam}
-            />
-          )}
+            {section === 'exams' && (
+              <ExamsSection
+                data={data}
+                stats={stats}
+                onSaveExam={handleSaveExam}
+                onDeleteExam={handleDeleteExam}
+              />
+            )}
 
-          {section === 'syllabus' && (
-            <SyllabusSection
-              data={data}
-              stats={stats}
-              subject={subject}
-              onSelectSubject={setSubject}
-              onToggleTask={(sub, ch, t, d) =>
-                toggleSyllabusKey(`${sub}|${ch}|${t}`, { subject: sub, chapter: ch, task: t, done: d }, '+20 XP')
-              }
-              onToggleRevision={(sub, ch, iv, d) =>
-                toggleSyllabusKey(`rev|${sub}|${ch}|${iv}`, { subject: sub, chapter: ch, interval: iv, done: d }, '+10 XP')
-              }
-              onSaveChapterTest={handleSaveChapterTest}
-            />
-          )}
+            {section === 'syllabus' && (
+              <SyllabusSection
+                data={data}
+                stats={stats}
+                subject={subject}
+                onSelectSubject={setSubject}
+                onToggleTask={(sub, ch, t, d) =>
+                  toggleSyllabusKey(`${sub}|${ch}|${t}`, { subject: sub, chapter: ch, task: t, done: d }, '+20 XP')
+                }
+                onToggleRevision={(sub, ch, iv, d) =>
+                  toggleSyllabusKey(`rev|${sub}|${ch}|${iv}`, { subject: sub, chapter: ch, interval: iv, done: d }, '+10 XP')
+                }
+                onSaveChapterTest={handleSaveChapterTest}
+              />
+            )}
 
-          {section === 'trophies' && <TrophySection stats={stats} />}
+            {section === 'trophies' && <TrophySection data={data} stats={stats} onNavigate={navigate} />}
 
-          {section === 'monitor' && (
-            <MonitorSection
-              data={data}
-              stats={stats}
-              onSaveNote={handleSaveNote}
-              onInspectSubject={s => {
-                setSubject(s)
-                navigate('syllabus')
-              }}
-              onNavigate={navigate}
-            />
-          )}
-        </div>
+            {section === 'monitor' && (
+              <MonitorSection
+                data={data}
+                stats={stats}
+                onSaveNote={handleSaveNote}
+                onInspectSubject={s => {
+                  setSubject(s)
+                  navigate('syllabus')
+                }}
+                onNavigate={navigate}
+              />
+            )}
+          </motion.div>
+        </AnimatePresence>
       </main>
 
-      {/* Mobile 6-Section Bottom Tab Bar */}
+      {/* Mobile 6-Tab Spring Dock */}
       <nav className="bottom-nav" aria-label="App sections">
         {NAV_ITEMS.map(item => {
           const active = section === item.id
@@ -619,9 +716,17 @@ function App() {
               aria-pressed={active}
               onClick={() => navigate(item.id)}
             >
+              {active && (
+                <motion.span
+                  layoutId="mobileDockPill"
+                  transition={SPRING_SNAPPY}
+                  className="bottom-tab-pill"
+                  aria-hidden="true"
+                />
+              )}
               <span className="bottom-tab-icon">
                 <NavIcon id={item.id} size={19} />
-                {item.id === 'missions' && stats.completedTodayCount < stats.dailyMissions.length && (
+                {item.id === 'missions' && stats.completedTodayCount < stats.totalCoreCount && (
                   <span className="alert-dot" aria-hidden="true" />
                 )}
               </span>

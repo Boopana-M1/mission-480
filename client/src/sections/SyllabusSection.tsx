@@ -1,4 +1,7 @@
+import { AnimatePresence, motion } from 'framer-motion'
 import { useState } from 'react'
+import { ProgressRing } from '../components/Charts'
+import { SPRING_GENTLE, SPRING_SNAPPY, SpotlightCard } from '../components/MotionPrimitives'
 import { SUBJECT_COLORS, computeAllStats } from '../gamification'
 import {
   CheckIcon,
@@ -10,7 +13,6 @@ import {
   ZapIcon,
 } from '../icons'
 import type { StateData } from '../types'
-import { ProgressRing } from '../components/Charts'
 
 type Stats = ReturnType<typeof computeAllStats>
 type FilterMode = 'all' | 'todo' | 'weak' | 'done'
@@ -85,9 +87,10 @@ export function SyllabusSection({
           const st = stats.bySubject[s]
           const active = s === subject
           return (
-            <button
+            <motion.button
               key={s}
               type="button"
+              whileTap={{ scale: 0.95 }}
               className={`sub-pill ${active ? 'active' : ''}`}
               aria-pressed={active}
               onClick={() => {
@@ -98,13 +101,16 @@ export function SyllabusSection({
               <SubjectIcon subject={s} size={17} />
               <span>{s === 'Social Science' ? 'Social' : s}</span>
               <b>{st.pct}%</b>
-            </button>
+            </motion.button>
           )
         })}
       </section>
 
       {/* Active Subject Hero */}
-      <section className="subject-hero">
+      <SpotlightCard
+        className="subject-hero"
+        spotlightColor={SUBJECT_COLORS[subject] ? `${SUBJECT_COLORS[subject]}33` : 'rgba(57, 229, 140, 0.2)'}
+      >
         <div className="subject-hero-head">
           <div
             className="subject-icon-lg"
@@ -120,45 +126,40 @@ export function SyllabusSection({
           </div>
           <ProgressRing
             value={subStats.pct}
-            size={62}
+            size={64}
             stroke={6}
             color={SUBJECT_COLORS[subject] || '#39e58c'}
             label={`${subStats.pct}%`}
           />
         </div>
-      </section>
+      </SpotlightCard>
 
       {/* Filters & Search */}
       <section className="toolbar">
         <div className="filter-pills" role="tablist">
-          <button
-            type="button"
-            className={`chip ${filter === 'all' ? 'active' : ''}`}
-            onClick={() => setFilter('all')}
-          >
-            All <span>{items.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${filter === 'todo' ? 'active' : ''}`}
-            onClick={() => setFilter('todo')}
-          >
-            To Do <span>{todoCount}</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${filter === 'weak' ? 'active' : ''}`}
-            onClick={() => setFilter('weak')}
-          >
-            Weak <span>{weakCount}</span>
-          </button>
-          <button
-            type="button"
-            className={`chip ${filter === 'done' ? 'active' : ''}`}
-            onClick={() => setFilter('done')}
-          >
-            Mastered <span>{doneCount}</span>
-          </button>
+          {(['all', 'todo', 'weak', 'done'] as const).map(mode => {
+            const count =
+              mode === 'all'
+                ? items.length
+                : mode === 'todo'
+                  ? todoCount
+                  : mode === 'weak'
+                    ? weakCount
+                    : doneCount
+            const label =
+              mode === 'all' ? 'All' : mode === 'todo' ? 'To Do' : mode === 'weak' ? 'Weak' : 'Mastered'
+            return (
+              <motion.button
+                key={mode}
+                type="button"
+                whileTap={{ scale: 0.95 }}
+                className={`chip ${filter === mode ? 'active' : ''}`}
+                onClick={() => setFilter(mode)}
+              >
+                {label} <span>{count}</span>
+              </motion.button>
+            )
+          })}
         </div>
 
         <div className="search-box">
@@ -194,7 +195,7 @@ export function SyllabusSection({
         </div>
       ) : (
         <div className="chapters-grid">
-          {visible.map(({ name: c, k, test, isWeak }) => {
+          {visible.map(({ name: c, k, test, isWeak }, idx) => {
             const id = `${subject}|${c}`
             const isOpen = Boolean(openMap[id])
             const status = stats.n > 0 && k === stats.n ? 'full' : k > 0 ? 'some' : 'none'
@@ -202,7 +203,13 @@ export function SyllabusSection({
             const draft = scoreDrafts[id] ?? (test ? String(test.score) : '')
 
             return (
-              <article key={id} className={`chapter-card ${status} ${isOpen ? 'open' : ''}`}>
+              <motion.article
+                key={id}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ ...SPRING_GENTLE, delay: Math.min(idx * 0.02, 0.25) }}
+                className={`chapter-card ${status} ${isOpen ? 'open' : ''}`}
+              >
                 <button
                   type="button"
                   className="chapter-trigger"
@@ -220,7 +227,11 @@ export function SyllabusSection({
                       {test?.score === 100 && <span className="centum-badge">💯 Centum</span>}
                     </div>
                     <span className="chapter-bar">
-                      <span className="chapter-bar-fill" style={{ width: `${pct}%` }} />
+                      <motion.span
+                        className="chapter-bar-fill"
+                        animate={{ width: `${pct}%` }}
+                        transition={{ duration: 0.35 }}
+                      />
                     </span>
                   </div>
 
@@ -234,108 +245,126 @@ export function SyllabusSection({
                         `${k}/${stats.n}`
                       )}
                     </span>
-                    <ChevronDownIcon size={18} className="chevron" />
+                    <motion.span
+                      animate={{ rotate: isOpen ? 180 : 0 }}
+                      transition={SPRING_SNAPPY}
+                      style={{ display: 'grid', placeItems: 'center' }}
+                    >
+                      <ChevronDownIcon size={18} className="chevron" />
+                    </motion.span>
                   </div>
                 </button>
 
-                {isOpen && (
-                  <div className="task-list">
-                    {data.tasks.map((t, stepIdx) => {
-                      const checked = stats.doneSet.has(`${subject}|${c}|${t}`)
-                      return (
-                        <div key={t} className="stage-block">
-                          <label className={`task-row ${checked ? 'checked' : ''} ${!isStudent ? 'readonly' : ''}`}>
-                            <input
-                              type="checkbox"
-                              className="sr-checkbox"
-                              checked={checked}
-                              disabled={!isStudent}
-                              onChange={e => onToggleTask(subject, c, t, e.target.checked)}
-                            />
-                            <span className="custom-check" aria-hidden="true">
-                              {checked && <CheckIcon size={14} />}
-                            </span>
-                            <span className="stage-text">
-                              <span className="task-label">
-                                {stepIdx + 1}. {t}
-                              </span>
-                              <small className="stage-hint">{STAGE_HINTS[t] || ''}</small>
-                            </span>
-                            {!checked && isStudent && <span className="xp-tag">+20 XP</span>}
-                          </label>
+                <AnimatePresence initial={false}>
+                  {isOpen && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                      style={{ overflow: 'hidden' }}
+                    >
+                      <div className="task-list">
+                        {data.tasks.map((t, stepIdx) => {
+                          const checked = stats.doneSet.has(`${subject}|${c}|${t}`)
+                          return (
+                            <div key={t} className="stage-block">
+                              <label className={`task-row ${checked ? 'checked' : ''} ${!isStudent ? 'readonly' : ''}`}>
+                                <input
+                                  type="checkbox"
+                                  className="sr-checkbox"
+                                  checked={checked}
+                                  disabled={!isStudent}
+                                  onChange={e => onToggleTask(subject, c, t, e.target.checked)}
+                                />
+                                <span className="custom-check" aria-hidden="true">
+                                  {checked && <CheckIcon size={14} />}
+                                </span>
+                                <span className="stage-text">
+                                  <span className="task-label">
+                                    {stepIdx + 1}. {t}
+                                  </span>
+                                  <small className="stage-hint">{STAGE_HINTS[t] || ''}</small>
+                                </span>
+                                {!checked && isStudent && <span className="xp-tag">+20 XP</span>}
+                              </label>
 
-                          {/* Chapter Test Score inline widget */}
-                          {t === 'Chapter test' && (
-                            <div className="inline-subtool">
-                              <span className="subtool-label">
-                                Test Score: {test ? <b>{test.score}/100</b> : 'Not logged'}
-                              </span>
-                              {isStudent && (
-                                <div className="score-entry">
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    max={100}
-                                    inputMode="numeric"
-                                    placeholder="Marks"
-                                    value={draft}
-                                    onChange={e =>
-                                      setScoreDrafts(prev => ({ ...prev, [id]: e.target.value }))
-                                    }
-                                  />
-                                  <button
-                                    type="button"
-                                    className="mini-save-btn"
-                                    onClick={() => {
-                                      const val = Number(draft)
-                                      if (Number.isFinite(val) && val >= 0 && val <= 100) {
-                                        onSaveChapterTest(subject, c, val)
-                                      }
-                                    }}
-                                  >
-                                    Save
-                                  </button>
+                              {t === 'Chapter test' && (
+                                <div className="inline-subtool">
+                                  <span className="subtool-label">
+                                    Test Score: {test ? <b>{test.score}/100</b> : 'Not logged'}
+                                  </span>
+                                  {isStudent && (
+                                    <div className="score-entry">
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        max={100}
+                                        inputMode="numeric"
+                                        placeholder="Marks"
+                                        value={draft}
+                                        onChange={e =>
+                                          setScoreDrafts(prev => ({ ...prev, [id]: e.target.value }))
+                                        }
+                                      />
+                                      <button
+                                        type="button"
+                                        className="mini-save-btn"
+                                        onClick={() => {
+                                          const val = Number(draft)
+                                          if (Number.isFinite(val) && val >= 0 && val <= 100) {
+                                            onSaveChapterTest(subject, c, val)
+                                          }
+                                        }}
+                                      >
+                                        Save
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+
+                              {t === 'Spaced revision' && (
+                                <div className="inline-subtool rev-row">
+                                  <span className="subtool-label">Revisit:</span>
+                                  <div className="rev-pills">
+                                    {(data.revisionIntervals || ['1d', '3d', '7d', '14d']).map(iv => {
+                                      const revChecked = stats.doneSet.has(`rev|${subject}|${c}|${iv}`)
+                                      return (
+                                        <button
+                                          key={iv}
+                                          type="button"
+                                          disabled={!isStudent}
+                                          className={`rev-pill ${revChecked ? 'checked' : ''}`}
+                                          onClick={() => onToggleRevision(subject, c, iv, !revChecked)}
+                                        >
+                                          {revChecked && <CheckIcon size={11} />}
+                                          {iv}
+                                        </button>
+                                      )
+                                    })}
+                                  </div>
                                 </div>
                               )}
                             </div>
-                          )}
+                          )
+                        })}
 
-                          {/* Spaced Revision 1d/3d/7d/14d checkpoints */}
-                          {t === 'Spaced revision' && (
-                            <div className="inline-subtool rev-row">
-                              <span className="subtool-label">Revisit:</span>
-                              <div className="rev-pills">
-                                {(data.revisionIntervals || ['1d', '3d', '7d', '14d']).map(iv => {
-                                  const revChecked = stats.doneSet.has(`rev|${subject}|${c}|${iv}`)
-                                  return (
-                                    <button
-                                      key={iv}
-                                      type="button"
-                                      disabled={!isStudent}
-                                      className={`rev-pill ${revChecked ? 'checked' : ''}`}
-                                      onClick={() => onToggleRevision(subject, c, iv, !revChecked)}
-                                    >
-                                      {revChecked && <CheckIcon size={11} />}
-                                      {iv}
-                                    </button>
-                                  )
-                                })}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      )
-                    })}
-
-                    {status === 'full' && (
-                      <div className="mastered-banner">
-                        <TrophyIcon size={16} />
-                        <span>Stage 7: Mastered! Chapter Completion Trophy Unlocked</span>
+                        {status === 'full' && (
+                          <motion.div
+                            initial={{ scale: 0.94, opacity: 0 }}
+                            animate={{ scale: 1, opacity: 1 }}
+                            className="mastered-banner"
+                          >
+                            <TrophyIcon size={16} />
+                            <span>Stage 7: Mastered! Chapter Completion Trophy Unlocked</span>
+                          </motion.div>
+                        )}
                       </div>
-                    )}
-                  </div>
-                )}
-              </article>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </motion.article>
             )
           })}
         </div>

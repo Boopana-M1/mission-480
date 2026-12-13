@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from 'framer-motion'
 import { useState, type CSSProperties } from 'react'
 import { SUBJECT_COLORS } from '../gamification'
 import type { ExamEntry } from '../types'
@@ -33,7 +34,7 @@ export function ProgressRing({
           stroke="rgba(255,255,255,0.09)"
           strokeWidth={stroke}
         />
-        <circle
+        <motion.circle
           cx={size / 2}
           cy={size / 2}
           r={r}
@@ -42,9 +43,10 @@ export function ProgressRing({
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={circ}
-          strokeDashoffset={offset}
+          initial={{ strokeDashoffset: circ }}
+          animate={{ strokeDashoffset: offset }}
+          transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
-          className="ring-arc"
         />
       </svg>
       {(label || sub) && (
@@ -95,7 +97,13 @@ export function ExamLineChart({
   const activeExam = exams[safeIdx]
 
   return (
-    <div className="chart-card">
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.15 }}
+      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      className="chart-card"
+    >
       <div className="chart-head">
         <div>
           <h3>Subject Improvement Graph</h3>
@@ -128,7 +136,6 @@ export function ExamLineChart({
 
       <div className="svg-scroll">
         <svg viewBox={`0 0 ${w} ${h}`} className="line-chart-svg" role="img" aria-label="Subject improvement graph">
-          {/* Grid lines */}
           {gridTicks.map(t => {
             const y = yAt(t)
             const isTarget = t === 96
@@ -156,17 +163,15 @@ export function ExamLineChart({
             )
           })}
 
-          {/* Selected exam vertical guide */}
-          <line
-            x1={xAt(safeIdx)}
-            x2={xAt(safeIdx)}
+          <motion.line
+            animate={{ x1: xAt(safeIdx), x2: xAt(safeIdx) }}
+            transition={{ type: 'spring', stiffness: 320, damping: 28 }}
             y1={padT}
             y2={h - padB}
-            stroke="rgba(255,255,255,0.16)"
+            stroke="rgba(255,255,255,0.18)"
             strokeWidth="1.5"
           />
 
-          {/* Subject lines */}
           {activeSubjects.map(s => {
             const color = SUBJECT_COLORS[s] || '#39e58c'
             const pts = exams
@@ -179,22 +184,25 @@ export function ExamLineChart({
             return (
               <g key={s}>
                 {pts.length > 1 && (
-                  <path
+                  <motion.path
                     d={d}
                     fill="none"
                     stroke={color}
                     strokeWidth={focusSub === s ? 3.5 : 2.5}
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    className="chart-line-path"
+                    initial={{ pathLength: 0, opacity: 0.4 }}
+                    animate={{ pathLength: 1, opacity: 1 }}
+                    transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
                   />
                 )}
                 {pts.map(p => (
-                  <circle
+                  <motion.circle
                     key={p.i}
                     cx={p.x}
                     cy={p.y}
-                    r={p.i === safeIdx ? 5.5 : 4}
+                    animate={{ r: p.i === safeIdx ? 6 : 4 }}
+                    transition={{ type: 'spring', stiffness: 400, damping: 25 }}
                     fill={p.i === safeIdx ? '#071b17' : color}
                     stroke={color}
                     strokeWidth={p.i === safeIdx ? 3 : 1.5}
@@ -204,16 +212,9 @@ export function ExamLineChart({
             )
           })}
 
-          {/* X-axis exam labels & clickable columns */}
           {exams.map((e, i) => (
             <g key={e.id} className="chart-col-hit" onClick={() => setSelectedIdx(i)}>
-              <rect
-                x={xAt(i) - 24}
-                y={padT}
-                width="48"
-                height={plotH + padB}
-                fill="transparent"
-              />
+              <rect x={xAt(i) - 24} y={padT} width="48" height={plotH + padB} fill="transparent" />
               <text
                 x={xAt(i)}
                 y={h - 12}
@@ -227,30 +228,38 @@ export function ExamLineChart({
             </g>
           ))}
 
-          {/* Target label */}
           <text x={w - padR} y={targetY - 5} textAnchor="end" fontSize="10" fill="#f5c85b" fontWeight="700">
             96% Goal
           </text>
         </svg>
       </div>
 
-      {activeExam && (
-        <div className="chart-tooltip">
-          <div className="tooltip-head">
-            <strong>{activeExam.name}</strong>
-            <span>{activeExam.date}</span>
-          </div>
-          <div className="tooltip-marks">
-            {subjects.map(s => (
-              <span key={s} className="tooltip-chip" style={{ borderColor: SUBJECT_COLORS[s] }}>
-                <i className="dot" style={{ background: SUBJECT_COLORS[s] }} />
-                {s === 'Social Science' ? 'Social' : s}:{' '}
-                <b>{typeof activeExam.marks[s] === 'number' ? activeExam.marks[s] : '—'}</b>
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
+      <AnimatePresence mode="wait">
+        {activeExam && (
+          <motion.div
+            key={activeExam.id}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18 }}
+            className="chart-tooltip"
+          >
+            <div className="tooltip-head">
+              <strong>{activeExam.name}</strong>
+              <span>{activeExam.date}</span>
+            </div>
+            <div className="tooltip-marks">
+              {subjects.map(s => (
+                <span key={s} className="tooltip-chip" style={{ borderColor: SUBJECT_COLORS[s] }}>
+                  <i className="dot" style={{ background: SUBJECT_COLORS[s] }} />
+                  {s === 'Social Science' ? 'Social' : s}:{' '}
+                  <b>{typeof activeExam.marks[s] === 'number' ? activeExam.marks[s] : '—'}</b>
+                </span>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.div>
   )
 }
