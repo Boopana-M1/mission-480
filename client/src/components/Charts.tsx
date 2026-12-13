@@ -1,7 +1,8 @@
-import { AnimatePresence, motion } from 'framer-motion'
-import { useState, type CSSProperties } from 'react'
+import { motion } from 'framer-motion'
+import { useId, useState } from 'react'
 import { SUBJECT_COLORS } from '../gamification'
 import type { ExamEntry } from '../types'
+import { SPRING_SNAPPY, SpotlightCard } from './MotionPrimitives'
 
 export function ProgressRing({
   value,
@@ -59,86 +60,117 @@ export function ProgressRing({
   )
 }
 
-export function ExamLineChart({
-  exams,
-  subjects,
+type ChartPoint = {
+  id: string
+  label: string
+  date: string
+  value: number
+}
+
+function MetricAreaChartCard({
+  title,
+  subtitle,
+  goalValue,
+  goalLabel,
+  maxValue,
+  unitSuffix,
+  color,
+  points,
 }: {
-  exams: ExamEntry[]
-  subjects: string[]
+  title: string
+  subtitle: string
+  goalValue: number
+  goalLabel: string
+  maxValue: number
+  unitSuffix: string
+  color: string
+  points: ChartPoint[]
 }) {
-  const [focusSub, setFocusSub] = useState<string>('ALL')
-  const [selectedIdx, setSelectedIdx] = useState<number>(Math.max(0, exams.length - 1))
+  const gradId = useId().replace(/:/g, '')
+  const [activeIdx, setActiveIdx] = useState(Math.max(0, points.length - 1))
 
-  if (exams.length === 0) return null
+  if (points.length === 0) {
+    return (
+      <SpotlightCard className="chart-card" tilt={false}>
+        <div className="chart-head">
+          <div>
+            <h3>{title}</h3>
+            <p>{subtitle}</p>
+          </div>
+          <span className="target-legend">{goalLabel}</span>
+        </div>
+        <p className="muted-copy">No marks entered for this subject yet.</p>
+      </SpotlightCard>
+    )
+  }
 
-  const safeIdx = Math.min(selectedIdx, exams.length - 1)
-  const w = 640
-  const h = 260
-  const padL = 38
-  const padR = 20
-  const padT = 22
-  const padB = 38
+  const safeIdx = Math.min(activeIdx, points.length - 1)
+  const latest = points[points.length - 1]
+  const prev = points.length >= 2 ? points[points.length - 2] : null
+  const delta = prev ? latest.value - prev.value : null
+
+  const w = 480
+  const h = 210
+  const padL = 44
+  const padR = 26
+  const padT = 28
+  const padB = 34
   const plotW = w - padL - padR
   const plotH = h - padT - padB
 
-  const allVals = exams.flatMap(e => subjects.map(s => e.marks[s]).filter((v): v is number => typeof v === 'number'))
-  const minVal = Math.max(0, Math.floor((Math.min(...allVals, 70) - 10) / 10) * 10)
-  const maxVal = 100
-
-  const xAt = (i: number) => (exams.length === 1 ? padL + plotW / 2 : padL + (i / (exams.length - 1)) * plotW)
-  const yAt = (v: number) => padT + ((maxVal - v) / (maxVal - minVal || 1)) * plotH
-
-  const targetY = yAt(96)
-  const gridTicks = [minVal, Math.round((minVal + 100) / 2), 96, 100].filter(
-    (v, i, arr) => v >= minVal && v <= 100 && arr.indexOf(v) === i,
+  const step = maxValue === 500 ? 50 : 10
+  const minVal = Math.max(
+    0,
+    Math.floor((Math.min(...points.map(p => p.value), goalValue - step * 2) - step) / step) * step,
   )
 
-  const activeSubjects = focusSub === 'ALL' ? subjects : [focusSub]
-  const activeExam = exams[safeIdx]
+  const xAt = (i: number) => (points.length === 1 ? padL + plotW / 2 : padL + (i / (points.length - 1)) * plotW)
+  const yAt = (v: number) => padT + ((maxValue - v) / (maxValue - minVal || 1)) * plotH
+
+  const pts = points.map((p, i) => ({ ...p, x: xAt(i), y: yAt(p.value), i }))
+  const linePath = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
+  const areaPath =
+    pts.length > 1
+      ? `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${(h - padB).toFixed(1)} L ${pts[0].x.toFixed(1)} ${(h - padB).toFixed(1)} Z`
+      : ''
+
+  const yGoal = yAt(goalValue)
+  const ticks = [minVal, Math.round((minVal + maxValue) / 2), goalValue, maxValue].filter(
+    (v, i, arr) => v >= minVal && v <= maxValue && arr.indexOf(v) === i,
+  )
+  const active = pts[safeIdx]
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.15 }}
-      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-      className="chart-card"
-    >
+    <SpotlightCard className="chart-card" spotlightColor={`${color}26`} tilt={false}>
       <div className="chart-head">
         <div>
-          <h3>Subject Improvement Graph</h3>
-          <p>Tap any exam point or filter a subject below</p>
+          <h3>{title}</h3>
+          <p>{subtitle}</p>
         </div>
-        <span className="target-legend">Target 96 (480+)</span>
-      </div>
-
-      <div className="chart-filters">
-        <button
-          type="button"
-          className={`chart-pill ${focusSub === 'ALL' ? 'active' : ''}`}
-          onClick={() => setFocusSub('ALL')}
-        >
-          All Subjects
-        </button>
-        {subjects.map(s => (
-          <button
-            key={s}
-            type="button"
-            className={`chart-pill ${focusSub === s ? 'active' : ''}`}
-            style={{ '--pill-color': SUBJECT_COLORS[s] || '#39e58c' } as CSSProperties}
-            onClick={() => setFocusSub(prev => (prev === s ? 'ALL' : s))}
-          >
-            <i className="dot" style={{ background: SUBJECT_COLORS[s] || '#39e58c' }} />
-            {s === 'Social Science' ? 'Social' : s}
-          </button>
-        ))}
+        <span className="chart-score-pill" style={{ borderColor: `${color}66`, color }}>
+          {latest.value}
+          {unitSuffix}
+          {delta !== null && (
+            <em className={delta >= 0 ? 'mint-text' : 'danger-text'}>
+              {' '}
+              ({delta >= 0 ? `+${delta}` : delta})
+            </em>
+          )}
+        </span>
       </div>
 
       <div className="svg-scroll">
-        <svg viewBox={`0 0 ${w} ${h}`} className="line-chart-svg" role="img" aria-label="Subject improvement graph">
-          {gridTicks.map(t => {
+        <svg viewBox={`0 0 ${w} ${h}`} className="mini-chart-svg" role="img" aria-label={title}>
+          <defs>
+            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={color} stopOpacity="0.32" />
+              <stop offset="100%" stopColor={color} stopOpacity="0.0" />
+            </linearGradient>
+          </defs>
+
+          {ticks.map(t => {
             const y = yAt(t)
-            const isTarget = t === 96
+            const isGoal = t === goalValue
             return (
               <g key={t}>
                 <line
@@ -146,120 +178,160 @@ export function ExamLineChart({
                   x2={w - padR}
                   y1={y}
                   y2={y}
-                  stroke={isTarget ? 'rgba(245, 200, 91, 0.55)' : 'rgba(255, 255, 255, 0.08)'}
-                  strokeDasharray={isTarget ? '5 4' : '3 4'}
-                  strokeWidth={isTarget ? 1.5 : 1}
+                  stroke={isGoal ? 'rgba(245, 200, 91, 0.58)' : 'rgba(255, 255, 255, 0.08)'}
+                  strokeDasharray={isGoal ? '5 4' : '3 4'}
+                  strokeWidth={isGoal ? 1.4 : 1}
                 />
-                <text
-                  x={padL - 8}
-                  y={y + 4}
-                  textAnchor="end"
-                  fontSize="11"
-                  fill={isTarget ? '#f5c85b' : '#9bb5aa'}
-                >
+                <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="11" fill={isGoal ? '#f5c85b' : '#9bb5aa'}>
                   {t}
                 </text>
               </g>
             )
           })}
 
-          <motion.line
-            animate={{ x1: xAt(safeIdx), x2: xAt(safeIdx) }}
-            transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-            y1={padT}
-            y2={h - padB}
-            stroke="rgba(255,255,255,0.18)"
-            strokeWidth="1.5"
-          />
+          {areaPath && (
+            <motion.path
+              d={areaPath}
+              fill={`url(#${gradId})`}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ duration: 0.6 }}
+            />
+          )}
 
-          {activeSubjects.map(s => {
-            const color = SUBJECT_COLORS[s] || '#39e58c'
-            const pts = exams
-              .map((e, i) => (typeof e.marks[s] === 'number' ? { x: xAt(i), y: yAt(e.marks[s]), v: e.marks[s], i } : null))
-              .filter((p): p is { x: number; y: number; v: number; i: number } => p !== null)
+          {pts.length === 1 && (
+            <line
+              x1={padL}
+              x2={pts[0].x}
+              y1={pts[0].y}
+              y2={pts[0].y}
+              stroke={color}
+              strokeWidth="2.5"
+              strokeDasharray="4 4"
+            />
+          )}
 
-            if (pts.length === 0) return null
-            const d = pts.map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ')
+          {pts.length > 1 && (
+            <motion.path
+              d={linePath}
+              fill="none"
+              stroke={color}
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              initial={{ pathLength: 0 }}
+              animate={{ pathLength: 1 }}
+              transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+            />
+          )}
 
-            return (
-              <g key={s}>
-                {pts.length > 1 && (
-                  <motion.path
-                    d={d}
-                    fill="none"
-                    stroke={color}
-                    strokeWidth={focusSub === s ? 3.5 : 2.5}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    initial={{ pathLength: 0, opacity: 0.4 }}
-                    animate={{ pathLength: 1, opacity: 1 }}
-                    transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-                  />
-                )}
-                {pts.map(p => (
-                  <motion.circle
-                    key={p.i}
-                    cx={p.x}
-                    cy={p.y}
-                    animate={{ r: p.i === safeIdx ? 6 : 4 }}
-                    transition={{ type: 'spring', stiffness: 400, damping: 25 }}
-                    fill={p.i === safeIdx ? '#071b17' : color}
-                    stroke={color}
-                    strokeWidth={p.i === safeIdx ? 3 : 1.5}
-                  />
-                ))}
-              </g>
-            )
-          })}
-
-          {exams.map((e, i) => (
-            <g key={e.id} className="chart-col-hit" onClick={() => setSelectedIdx(i)}>
-              <rect x={xAt(i) - 24} y={padT} width="48" height={plotH + padB} fill="transparent" />
+          {pts.map(p => (
+            <g key={p.id} className="chart-col-hit" onClick={() => setActiveIdx(p.i)}>
+              <rect x={p.x - 24} y={padT} width="48" height={plotH + padB} fill="transparent" />
+              <motion.circle
+                cx={p.x}
+                cy={p.y}
+                animate={{ r: p.i === safeIdx ? 6.5 : 4.2 }}
+                transition={SPRING_SNAPPY}
+                fill={p.value >= goalValue ? '#f5c85b' : '#071b17'}
+                stroke={p.value >= goalValue ? '#f5c85b' : color}
+                strokeWidth="2.8"
+              />
               <text
-                x={xAt(i)}
-                y={h - 12}
+                x={p.x}
+                y={p.y - 10}
                 textAnchor="middle"
                 fontSize="11"
-                fontWeight={i === safeIdx ? '700' : '500'}
-                fill={i === safeIdx ? '#f5c85b' : '#9bb5aa'}
+                fontWeight="700"
+                fill={p.i === safeIdx ? '#f5c85b' : '#f4f5f0'}
               >
-                {e.name.length > 11 ? e.name.slice(0, 10) + '…' : e.name}
+                {p.value}
+              </text>
+              <text
+                x={p.x}
+                y={h - 10}
+                textAnchor="middle"
+                fontSize="11"
+                fontWeight={p.i === safeIdx ? '700' : '500'}
+                fill={p.i === safeIdx ? '#f5c85b' : '#9bb5aa'}
+              >
+                {p.label.length > 11 ? p.label.slice(0, 10) + '…' : p.label}
               </text>
             </g>
           ))}
 
-          <text x={w - padR} y={targetY - 5} textAnchor="end" fontSize="10" fill="#f5c85b" fontWeight="700">
-            96% Goal
+          <text x={w - padR} y={yGoal - 5} textAnchor="end" fontSize="10" fill="#f5c85b" fontWeight="700">
+            {goalLabel}
           </text>
         </svg>
       </div>
 
-      <AnimatePresence mode="wait">
-        {activeExam && (
-          <motion.div
-            key={activeExam.id}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.18 }}
-            className="chart-tooltip"
-          >
-            <div className="tooltip-head">
-              <strong>{activeExam.name}</strong>
-              <span>{activeExam.date}</span>
-            </div>
-            <div className="tooltip-marks">
-              {subjects.map(s => (
-                <span key={s} className="tooltip-chip" style={{ borderColor: SUBJECT_COLORS[s] }}>
-                  <i className="dot" style={{ background: SUBJECT_COLORS[s] }} />
-                  {s === 'Social Science' ? 'Social' : s}:{' '}
-                  <b>{typeof activeExam.marks[s] === 'number' ? activeExam.marks[s] : '—'}</b>
-                </span>
-              ))}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </motion.div>
+      {active && (
+        <div className="total-chart-footer">
+          <strong>{active.label}</strong>
+          <span>
+            {active.value}
+            {unitSuffix} · {active.date}
+          </span>
+        </div>
+      )}
+    </SpotlightCard>
+  )
+}
+
+export function TotalExamChart({
+  enriched,
+}: {
+  enriched: { id: string; name: string; date: string; scaled500: number }[]
+}) {
+  return (
+    <MetricAreaChartCard
+      title="Total Score (Out of 500)"
+      subtitle="Overall progress across all exams"
+      goalValue={480}
+      goalLabel="480+ Goal"
+      maxValue={500}
+      unitSuffix=" / 500"
+      color="#39e58c"
+      points={enriched.map(e => ({
+        id: e.id,
+        label: e.name,
+        date: e.date,
+        value: e.scaled500,
+      }))}
+    />
+  )
+}
+
+export function SubjectExamChart({
+  subject,
+  exams,
+}: {
+  subject: string
+  exams: ExamEntry[]
+}) {
+  const pts: ChartPoint[] = []
+  for (const e of exams) {
+    if (typeof e.marks[subject] === 'number') {
+      pts.push({
+        id: e.id,
+        label: e.name,
+        date: e.date,
+        value: e.marks[subject],
+      })
+    }
+  }
+
+  return (
+    <MetricAreaChartCard
+      title={subject}
+      subtitle="Individual subject progress (out of 100)"
+      goalValue={96}
+      goalLabel="96 Goal"
+      maxValue={100}
+      unitSuffix=" / 100"
+      color={SUBJECT_COLORS[subject] || '#39e58c'}
+      points={pts}
+    />
   )
 }

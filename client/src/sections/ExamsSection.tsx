@@ -1,22 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { SUBJECT_COLORS, computeAllStats, getTodayKey } from '../gamification'
+import { computeAllStats, getTodayKey } from '../gamification'
 import { ChartIcon, PlusIcon, TrashIcon, TrophyIcon } from '../icons'
 import type { StateData } from '../types'
-import { ExamLineChart } from '../components/Charts'
+import { SubjectExamChart, TotalExamChart } from '../components/Charts'
 
 type Stats = ReturnType<typeof computeAllStats>
-
-const EXAM_PRESETS = [
-  'Cyclic 1',
-  'Cyclic 2',
-  'First Mid-Term',
-  'Quarterly',
-  'Second Mid-Term',
-  'Half-Yearly',
-  'Revision 1',
-  'Revision 2',
-  'Revision 3',
-]
 
 export function ExamsSection({
   data,
@@ -31,12 +19,12 @@ export function ExamsSection({
 }) {
   const isStudent = data.role === 'student'
   const [showForm, setShowForm] = useState(false)
-  const [name, setName] = useState('Cyclic 1')
+  const [name, setName] = useState('')
   const [date, setDate] = useState(getTodayKey())
   const [marks, setMarks] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
 
-  const { enriched, latest, subjectAverages, weakestSubject, estimatedScore } = stats.examAnalytics
+  const { enriched, latest, weakestSubject, estimatedScore } = stats.examAnalytics
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -52,6 +40,7 @@ export function ExamsSection({
     setSaving(true)
     try {
       await onSaveExam({ name: name.trim(), date, marks: clean })
+      setName('')
       setMarks({})
       setShowForm(false)
     } finally {
@@ -86,27 +75,15 @@ export function ExamsSection({
       {showForm && isStudent && (
         <form className="exam-form-card" onSubmit={submit}>
           <h3>Enter Exam Marks (out of 100)</h3>
-          <div className="preset-row">
-            {EXAM_PRESETS.map(p => (
-              <button
-                key={p}
-                type="button"
-                className={`chip ${name === p ? 'active' : ''}`}
-                onClick={() => setName(p)}
-              >
-                {p}
-              </button>
-            ))}
-          </div>
 
           <div className="form-two-col">
             <div className="field">
-              <label htmlFor="exam-name">Exam Name</label>
+              <label htmlFor="exam-name">Test / Exam Name</label>
               <input
                 id="exam-name"
                 value={name}
                 onChange={e => setName(e.target.value)}
-                placeholder="e.g. Quarterly Exam"
+                placeholder="e.g. Slip Test 1, Quarterly Exam"
                 required
               />
             </div>
@@ -203,43 +180,12 @@ export function ExamsSection({
         </div>
       ) : (
         <>
-          <ExamLineChart exams={data.exams} subjects={stats.subjects} />
-
-          {/* Target 480+ (96%) vs Actual Subject Bars */}
-          <section className="chart-card">
-            <div className="chart-head">
-              <div>
-                <h3>Target (96%+) vs Latest Marks</h3>
-                <p>96 average across all 5 subjects hits 480 / 500</p>
-              </div>
-            </div>
-            <div className="target-bars">
-              {subjectAverages.map(item => {
-                const val = item.latestMark ?? 0
-                const color = SUBJECT_COLORS[item.subject] || '#39e58c'
-                return (
-                  <div key={item.subject} className="target-bar-row">
-                    <div className="target-bar-top">
-                      <span>{item.subject}</span>
-                      <span>
-                        <b>{item.latestMark ?? '—'}</b> / 100{' '}
-                        {item.delta !== null && (
-                          <em className={item.delta >= 0 ? 'mint-text' : 'danger-text'}>
-                            ({item.delta >= 0 ? '+' : ''}
-                            {item.delta})
-                          </em>
-                        )}
-                      </span>
-                    </div>
-                    <div className="target-track">
-                      <div className="target-fill" style={{ width: `${val}%`, background: color }} />
-                      <span className="target-marker" style={{ left: '96%' }} title="96% Goal" />
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </section>
+          <div className="charts-grid-6">
+            <TotalExamChart enriched={enriched} />
+            {stats.subjects.map(s => (
+              <SubjectExamChart key={s} subject={s} exams={data.exams} />
+            ))}
+          </div>
 
           {/* Exam History List */}
           <section className="exam-history">
