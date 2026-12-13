@@ -72,6 +72,10 @@ const DailyState = mongoose.model(
       _id: String,
       completedDates: { type: [String], default: [] },
       missionsByDate: { type: mongoose.Schema.Types.Mixed, default: {} },
+      missionEntriesByDate: { type: mongoose.Schema.Types.Mixed, default: {} },
+      topicHistory: { type: mongoose.Schema.Types.Mixed, default: {} },
+      dayMode: { type: String, enum: ['normal', 'exam'], default: 'normal' },
+      examPrep: { type: mongoose.Schema.Types.Mixed, default: { examTitle: 'Exam Revision', lessons: [] } },
       guardianNote: { type: String, default: '' },
     },
     { timestamps: true },
@@ -143,6 +147,10 @@ app.get('/api/state', async (req, res, next) => {
     const daily = {
       completedDates: dailyDoc?.completedDates || [],
       missionsByDate: dailyDoc?.missionsByDate || {},
+      missionEntriesByDate: dailyDoc?.missionEntriesByDate || {},
+      topicHistory: dailyDoc?.topicHistory || {},
+      dayMode: dailyDoc?.dayMode === 'exam' ? 'exam' : 'normal',
+      examPrep: dailyDoc?.examPrep || { examTitle: 'Exam Revision', lessons: [] },
       guardianNote: dailyDoc?.guardianNote || '',
     }
     const isPoll = req.query.poll === '1'
@@ -252,9 +260,12 @@ app.delete('/api/exams/:id', async (req, res, next) => {
   }
 })
 
+const normalizeTopicKey = (subject, topic) =>
+  `${subject}::${topic.trim().toLowerCase().replace(/\s+/g, ' ')}`
+
 app.put('/api/daily', async (req, res, next) => {
   if (req.role !== 'student') return res.sendStatus(403)
-  const { date, missionId, done, allCompleted } = req.body || {}
+  const { date, missionId, done, allCompleted, subject, topic, note } = req.body || {}
   if (
     typeof date !== 'string' ||
     !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
@@ -264,6 +275,10 @@ app.put('/api/daily', async (req, res, next) => {
   ) {
     return res.sendStatus(400)
   }
+  const cleanTopic = typeof topic === 'string' ? topic.trim().slice(0, 100) : ''
+  const cleanNote = typeof note === 'string' ? note.trim().slice(0, 140) : ''
+  const cleanSubject = typeof subject === 'string' ? subject.trim().slice(0, 40) : 'General'
+
   try {
     const doc = (await DailyState.findById('main')) || new DailyState({ _id: 'main' })
     const map = { ...(doc.missionsByDate || {}) }
@@ -272,10 +287,51 @@ app.put('/api/daily', async (req, res, next) => {
     else list.delete(missionId)
     map[date] = [...list]
 
-    // Keep only recent 60 days in missionsByDate to stay lightweight
+    // Update entries and anti-cheat topic repetition history
+    const entriesMap = { ...(doc.missionEntriesByDate || {}) }
+    const dayEntries = { ...(entriesMap[date] || {}) }
+    const history = { ...(doc.topicHistory || {}) }
+    const prevEntry = dayEntries[missionId]
+
+    const removeDateFromTopic = (subj, top) => {
+      if (!top) return
+      const key = normalizeTopicKey(subj, top)
+      const rec = history[key]
+      if (!rec) return
+      const nextDates = (rec.dates || []).filter(d => d !== date)
+      if (nextDates.length === 0) delete history[key]
+      else history[key] = { ...rec, dates: nextDates, count: nextDates.length }
+    }
+
+    if (prevEntry?.topic && (!done || prevEntry.topic.toLowerCase() !== cleanTopic.toLowerCase())) {
+      removeDateFromTopic(prevEntry.subject || cleanSubject, prevEntry.topic)
+    }
+
+    if (done) {
+      dayEntries[missionId] = { subject: cleanSubject, topic: cleanTopic, note: cleanNote }
+      if (cleanTopic) {
+        const key = normalizeTopicKey(cleanSubject, cleanTopic)
+        const existing = history[key] || { subject: cleanSubject, topic: cleanTopic, dates: [], count: 0 }
+        const dates = [...new Set([...(existing.dates || []), date])].sort()
+        history[key] = {
+          subject: cleanSubject,
+          topic: existing.topic || cleanTopic,
+          dates,
+          count: dates.length,
+        }
+      }
+    } else {
+      delete dayEntries[missionId]
+    }
+    entriesMap[date] = dayEntries
+
+    // Keep only recent 60 days in missionsByDate/entriesMap to stay lightweight
     const keys = Object.keys(map).sort()
     if (keys.length > 60) {
-      for (const oldKey of keys.slice(0, keys.length - 60)) delete map[oldKey]
+      for (const oldKey of keys.slice(0, keys.length - 60)) {
+        delete map[oldKey]
+        delete entriesMap[oldKey]
+      }
     }
 
     const completedSet = new Set(doc.completedDates || [])
@@ -283,8 +339,167 @@ app.put('/api/daily', async (req, res, next) => {
     else completedSet.delete(date)
 
     doc.missionsByDate = map
+    doc.missionEntriesByDate = entriesMap
+    doc.topicHistory = history
     doc.completedDates = [...completedSet].sort()
     doc.markModified('missionsByDate')
+    doc.markModified('missionEntriesByDate')
+    doc.markModified('topicHistory')
+    await doc.save()
+    res.sendStatus(204)
+  } catch (e) {
+    next(e)
+  }
+})
+
+app.put('/api/day-mode', async (req, res, next) => {
+  if (req.role !== 'student') return res.sendStatus(403)
+  const { mode } = req.body || {}
+  if (mode !== 'normal' && mode !== 'exam') return res.sendStatus(400)
+  try {
+    await DailyState.updateOne({ _id: 'main' }, { dayMode: mode }, { upsert: true })
+    res.sendStatus(204)
+  } catch (e) {
+    next(e)
+  }
+})
+
+app.put('/api/exam-prep/title', async (req, res, next) => {
+  if (req.role !== 'student') return res.sendStatus(403)
+  const { examTitle } = req.body || {}
+  if (typeof examTitle !== 'string' || !examTitle.trim()) return res.sendStatus(400)
+  try {
+    const doc = (await DailyState.findById('main')) || new DailyState({ _id: 'main' })
+    const prep = { examTitle: examTitle.trim().slice(0, 60), lessons: doc.examPrep?.lessons || [] }
+    doc.examPrep = prep
+    doc.markModified('examPrep')
+    await doc.save()
+    res.sendStatus(204)
+  } catch (e) {
+    next(e)
+  }
+})
+
+app.post('/api/exam-prep/lesson', async (req, res, next) => {
+  if (req.role !== 'student') return res.sendStatus(403)
+  const { subject, lesson, questions } = req.body || {}
+  if (typeof subject !== 'string' || !subject.trim() || typeof lesson !== 'string' || !lesson.trim()) {
+    return res.sendStatus(400)
+  }
+  const qLabels =
+    Array.isArray(questions) && questions.length > 0
+      ? questions.map(q => String(q).trim().slice(0, 80)).filter(Boolean).slice(0, 30)
+      : ['Book Back 1-Marks', '2-Mark Questions', '5-Mark / Detail', 'Diagrams / Formulas']
+  try {
+    const doc = (await DailyState.findById('main')) || new DailyState({ _id: 'main' })
+    const prep = doc.examPrep || { examTitle: 'Exam Revision', lessons: [] }
+    const lessonId = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+    const newLesson = {
+      id: lessonId,
+      subject: subject.trim().slice(0, 40),
+      lesson: lesson.trim().slice(0, 100),
+      questions: qLabels.map((label, idx) => ({
+        id: `${lessonId}-q${idx}`,
+        label,
+        done: false,
+      })),
+    }
+    doc.examPrep = {
+      examTitle: prep.examTitle || 'Exam Revision',
+      lessons: [...(prep.lessons || []), newLesson],
+    }
+    doc.markModified('examPrep')
+    await doc.save()
+    res.sendStatus(204)
+  } catch (e) {
+    next(e)
+  }
+})
+
+app.post('/api/exam-prep/question', async (req, res, next) => {
+  if (req.role !== 'student') return res.sendStatus(403)
+  const { lessonId, label } = req.body || {}
+  if (typeof lessonId !== 'string' || typeof label !== 'string' || !label.trim()) return res.sendStatus(400)
+  try {
+    const doc = await DailyState.findById('main')
+    if (!doc) return res.sendStatus(404)
+    const prep = doc.examPrep || { examTitle: 'Exam Revision', lessons: [] }
+    const lessons = (prep.lessons || []).map(l =>
+      l.id === lessonId
+        ? {
+            ...l,
+            questions: [
+              ...(l.questions || []),
+              { id: `${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, label: label.trim().slice(0, 80), done: false },
+            ],
+          }
+        : l,
+    )
+    doc.examPrep = { ...prep, lessons }
+    doc.markModified('examPrep')
+    await doc.save()
+    res.sendStatus(204)
+  } catch (e) {
+    next(e)
+  }
+})
+
+app.put('/api/exam-prep/toggle', async (req, res, next) => {
+  if (req.role !== 'student') return res.sendStatus(403)
+  const { lessonId, questionId, done } = req.body || {}
+  if (typeof lessonId !== 'string' || typeof questionId !== 'string' || typeof done !== 'boolean') {
+    return res.sendStatus(400)
+  }
+  try {
+    const doc = await DailyState.findById('main')
+    if (!doc) return res.sendStatus(404)
+    const prep = doc.examPrep || { examTitle: 'Exam Revision', lessons: [] }
+    const lessons = (prep.lessons || []).map(l =>
+      l.id === lessonId
+        ? {
+            ...l,
+            questions: (l.questions || []).map(q => (q.id === questionId ? { ...q, done } : q)),
+          }
+        : l,
+    )
+    doc.examPrep = { ...prep, lessons }
+    doc.markModified('examPrep')
+    await doc.save()
+    res.sendStatus(204)
+  } catch (e) {
+    next(e)
+  }
+})
+
+app.delete('/api/exam-prep/lesson/:lessonId', async (req, res, next) => {
+  if (req.role !== 'student') return res.sendStatus(403)
+  try {
+    const doc = await DailyState.findById('main')
+    if (!doc) return res.sendStatus(404)
+    const prep = doc.examPrep || { examTitle: 'Exam Revision', lessons: [] }
+    const lessons = (prep.lessons || []).filter(l => l.id !== req.params.lessonId)
+    doc.examPrep = { ...prep, lessons }
+    doc.markModified('examPrep')
+    await doc.save()
+    res.sendStatus(204)
+  } catch (e) {
+    next(e)
+  }
+})
+
+app.delete('/api/exam-prep/question/:lessonId/:questionId', async (req, res, next) => {
+  if (req.role !== 'student') return res.sendStatus(403)
+  try {
+    const doc = await DailyState.findById('main')
+    if (!doc) return res.sendStatus(404)
+    const prep = doc.examPrep || { examTitle: 'Exam Revision', lessons: [] }
+    const lessons = (prep.lessons || []).map(l =>
+      l.id === req.params.lessonId
+        ? { ...l, questions: (l.questions || []).filter(q => q.id !== req.params.questionId) }
+        : l,
+    )
+    doc.examPrep = { ...prep, lessons }
+    doc.markModified('examPrep')
     await doc.save()
     res.sendStatus(204)
   } catch (e) {
